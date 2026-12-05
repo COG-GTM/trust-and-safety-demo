@@ -1,3 +1,4 @@
+import gc
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -68,6 +69,18 @@ class FeatureLocation:
     source_snippet: str
 
 
+def _freeze_long_lived_objects() -> None:
+    """Moves the compiled execution graph (and everything else alive now) out of the generations the cyclic GC scans.
+
+    A compiled graph holds hundreds of thousands of long-lived objects, and every full collection triggered by
+    per-action allocations would otherwise re-walk all of them in the middle of an execution. Unfreezing first lets
+    a replaced graph be collected.
+    """
+    gc.unfreeze()
+    gc.collect()
+    gc.freeze()
+
+
 class OspreyEngine:
     """The entry-point to the osprey rules engine, providing an interface to execute the rules specified by a
     `BaseSourcesProvider`."""
@@ -89,6 +102,7 @@ class OspreyEngine:
         )
         self._execution_graph_compilation_thread_pool = ThreadPool(maxsize=1)
         self._execution_graph = self._compile_execution_graph(disable_periodic_yield=True)
+        _freeze_long_lived_objects()
         self._sources_provider.set_sources_watcher(self._handle_updated_sources)
         self._config_subkey_handler = ConfigSubkeyHandler(config_registry, self._execution_graph.validated_sources)
         self._validation_result_exporter = validation_exporter
@@ -136,6 +150,8 @@ class OspreyEngine:
         else:
             # Only do this if no exception occurred above
             self._config_subkey_handler.dispatch_config(self._execution_graph.validated_sources)
+            # Runs after the config handler drops the old sources, so nothing still pins the replaced graph.
+            _freeze_long_lived_objects()
 
         # noinspection PyBroadException
         # try to send validation results, should not block osprey_engine if this fails
