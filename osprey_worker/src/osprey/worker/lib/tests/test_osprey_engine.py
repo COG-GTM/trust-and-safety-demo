@@ -38,5 +38,6 @@ def test_replaced_graph_is_collected_after_sources_update() -> None:
     engine._handle_updated_sources()
 
     assert old_sources() is None
-    assert gc.get_freeze_count() > 0
+    tracked_ids = {id(o) for o in gc.get_objects()}
+    assert id(engine.execution_graph.validated_sources) not in tracked_ids
     assert engine.execution_graph.validated_sources.sources.hash() == provider.get_current_sources().hash()

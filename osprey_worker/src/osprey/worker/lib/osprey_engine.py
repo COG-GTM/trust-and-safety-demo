@@ -150,7 +150,7 @@ class OspreyEngine:
         else:
             # Only do this if no exception occurred above
             self._config_subkey_handler.dispatch_config(self._execution_graph.validated_sources)
-            # Runs after the config handler drops the old sources, so nothing still pins the replaced graph.
+            # Runs once the new graph is installed, so the replaced graph is unreachable and gets collected.
             _freeze_long_lived_objects()
 
         # noinspection PyBroadException
